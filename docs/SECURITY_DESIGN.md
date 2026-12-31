@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Security design of protocol 4
 
+{I suggest new sentence on new line. GIT diffs/edits/comments are easier that way. Markdown doesn't care}
+
 **The design and code await independent security review.** Use invented messages.
 The [specification](../protocol/SPEC.md) defines the bytes. The
 [threat model](THREAT_MODEL.md) describes the limits.
@@ -9,6 +11,8 @@ The aim is to let strangers carry encrypted messages without giving them the
 text or a public sender or recipient id. The recipient checks which verified
 contact signed the message. These aims depend on correct contact verification,
 protected endpoints, working randomness and intact local state.
+{This seems very much like Delay Tolerant Networking: 
+https://datatracker.ietf.org/group/dtn/about/  That's good.  Think that this protocol could be the one that can _Remember the Cant_ }
 
 ## Keys and contacts
 
@@ -16,6 +20,9 @@ A 96-character `dropnet:1:` code contains the public Ed25519 signing key and
 the independent permanent X25519 encryption key. The safety number encodes a
 fingerprint of both keys in 13 groups of four characters. The contact id uses
 the first 16 bytes of that fingerprint. Names are local labels.
+{MCR: if the intention is to have dropnet: as a URI, then https://www.rfc-editor.org/info/rfc7595/ should be consulted before you get too far.  
+I think that :1: is intended to be a version code for the format. If PK algorithm change the version, then I suggest using the COSE Algorithm Numbers from: https://www.iana.org/assignments/cose#algorithms 
+Ed25519 is, unfortunately, no longer a secure choice.  Ed448 will be okay, but provision to deal with ~3K quantum-safe public keys is important in design}
 
 Codes must round-trip in canonical form. The implementations reject invalid
 public keys as specified in [section 2](../protocol/SPEC.md#2-identity-and-contacts-codes-and-safety-numbers-as-in-the-development-version).
@@ -26,6 +33,7 @@ its own [SHA-256 implementation](../carrier/core/sha256.c) for public data.
 
 Both people [verify the code](GUIDE.md#adding-a-person) independently. Confirmed
 in-person scanning or a full comparison over a trusted channel pins the key.
+{Sounds like a PGP signing party, but disconnected.  Do they do this in person?  Below you describe UI behaviour.  That's good and that's bad.  The good is that it has to be done, the bad is that the protocol has no way to know how it got done.  This matters because one might need to consider distress situations around confirmation. }
 Pasting alone cannot verify a new contact or clear a changed-key warning.
 New sends stay blocked until the user explicitly confirms a code, including
 a return to the previous one by paste or in-person scan. Accepting a replacement clears the old receive
@@ -44,11 +52,14 @@ to the original message and says nothing about the replacement device.
 | Python program with an identity | Unencrypted files protected by operating system access controls |
 | Identity-free Python and [C carriers](../carrier/README.md) | No private message keys |
 
+{Do you expect to use/see Keystore attestation that the keys are in fact in the protected area?}
+
 The full nodes use SQLite without extra database encryption by DropNet.
 A copy may expose texts, contacts, pending confirmations and outgoing cancellation
 secrets, even without the identity keys. An unreadable identity requires attention.
-There is no supported account recovery or identity transfer. Test drivers do not
-establish how system key storage behaves.
+There is no supported account recovery or identity transfer. 
+{so, what/how do I recover from phone in toilet?}
+Test drivers do not establish how system key storage behaves.
 
 ## What happens to a message
 
@@ -58,16 +69,19 @@ A sender chooses a fresh nonzero 16-byte secret. Its commitment goes on the
 envelope. A requested receipt puts the secret inside the encrypted message.
 A message requesting none uses a zero token inside and still retains the
 secret locally for cancellation.
+{So, a none message has a different size?  I suggest one AES block maybe is the smallest message?}
 
 The Ed25519 signature covers the public header, the permanent recipient
 fingerprint and the message fields, including sender id, type, creation time,
 token, extensions and body. Text is 1 to 800 bytes of strict UTF-8. Senders
 trim outer whitespace and can differ on unusual characters. The
 [lifetime](GUIDE.md#writing) includes a random offset and rounds up to an hour.
+{COSE with CBOR might be a better choice. IETF STD92 + STD96}
 
 The signed message is padded and sealed using HPKE Base with X25519,
 HKDF-SHA-256 and ChaCha20-Poly1305. Base mode alone provides no sender
 authentication. The recipient needs the signature and the pinned signing key.
+{This also needs agility}
 
 ### Carrying
 
